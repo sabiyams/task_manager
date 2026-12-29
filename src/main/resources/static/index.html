@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task Manager</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem;color:#1d2b3a;background:#f5f8fb}
+form,li{display:flex;gap:.5rem;align-items:center}
+input[type=text]{flex:1;padding:.6rem;border:1px solid #b8c6d6;border-radius:6px}
+button{padding:.5rem .8rem;border:0;border-radius:6px;background:#1f5fbf;color:#fff;cursor:pointer}
+ul{list-style:none;padding:0}
+li{padding:.6rem 0;border-bottom:1px solid #d8e1ea}
+li span{flex:1;overflow-wrap:anywhere}
+.done{text-decoration:line-through;color:#6b7a8c}
+#msg{color:#b3261e}
+</style>
+</head>
+<body>
+<h1>Task Manager</h1>
+<form id="form"><input type="text" id="title" maxlength="100" placeholder="New task" aria-label="New task"><button>Add</button></form>
+<p id="msg" role="alert"></p>
+<ul id="list"></ul>
+<script>
+const $ = id => document.getElementById(id);
+
+async function api(path, method = 'GET', body) {
+  const res = await fetch('/api/tasks' + path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error((await res.json()).error || 'Request failed');
+  return res.status === 204 ? null : res.json();
+}
+
+async function run(action) {
+  $('msg').textContent = '';
+  try { await action(); await load(); }
+  catch (e) { $('msg').textContent = e.message; }
+}
+
+function button(text, onClick) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.onclick = onClick;
+  return b;
+}
+
+async function load() {
+  const tasks = await api('');
+  $('list').replaceChildren(...tasks.map(t => {
+    const li = document.createElement('li');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = t.completed;
+    box.onchange = () => run(() => api(`/${t.id}/complete?value=${box.checked}`, 'PATCH'));
+    const span = document.createElement('span');
+    span.textContent = t.title;
+    if (t.completed) span.className = 'done';
+    li.append(box, span,
+      button('Edit', () => {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = t.title;
+        input.maxLength = 100;
+        span.replaceWith(input);
+        li.children[2].replaceWith(button('Save', () => run(() => api('/' + t.id, 'PUT', { title: input.value }))));
+        input.focus();
+      }),
+      button('Delete', () => run(() => api('/' + t.id, 'DELETE'))));
+    return li;
+  }));
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  run(async () => { await api('', 'POST', { title: $('title').value }); $('title').value = ''; });
+};
+
+run(async () => {});
+</script>
+</body>
+</html>
